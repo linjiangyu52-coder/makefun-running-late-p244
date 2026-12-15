@@ -1,21 +1,23 @@
-"""Entry for One Line: The Funniest Reason You Are Running Late Today.
+"""One Line: The Funniest Reason You Are Running Late Today.
 
-The whole entry is one short line: a funny excuse for running late
-today that stands alone, lands on first read, and needs no setup.
-This program writes that line to /output/entry.txt, where the
-competition gate reads it (UTF-8 text, 1 to 200 characters, not
-only white space) before a judge compares it against other lines.
+Entry for the make.fun competition of the same name. The program writes
+exactly one short line of text -- the funniest excuse for running late
+today -- to /output/entry.txt, where the competition gate reads it.
+The gate accepts UTF-8 text of 1 to 200 characters, not only white
+space; this program validates its own line against that gate before
+writing, so a bad edit fails loudly here instead of at grading time.
 """
 
 import os
 import sys
 
-# The line itself. It is kept as one plain sentence so the joke
-# arrives whole: a dressing accident, a ridiculous image, and a
-# small negotiation that explains the delay without any context.
+# The line. It has to stand alone and land on first read: a specific
+# little scene (the doorbell camera), a turn the reader does not see
+# coming (going back inside to interrogate the footage), and the joke
+# finished by the end of the single sentence.
 LINE = (
-    "I put both arms through one sleeve and spent nine minutes "
-    "as a headless ghost negotiating with the furniture."
+    "Sorry I'm late: my doorbell camera showed me leaving on time, "
+    "so I came back to ask who that confident person was."
 )
 
 OUTPUT_PATH = "/output/entry.txt"
@@ -23,40 +25,70 @@ MIN_CHARS = 1
 MAX_CHARS = 200
 
 
-def validate(line: str) -> str:
-    """Return the line unchanged, or raise if the gate would refuse it."""
-    if "\n" in line or "\r" in line:
-        raise ValueError("entry must be a single line")
-    if not line.strip():
-        raise ValueError("entry must not be only white space")
+def check_length(line: str) -> None:
+    """The gate's size rule: 1 to 200 characters."""
     if not MIN_CHARS <= len(line) <= MAX_CHARS:
         raise ValueError(
-            f"entry must be {MIN_CHARS} to {MAX_CHARS} characters, "
-            f"got {len(line)}"
+            f"entry line is {len(line)} characters; "
+            f"the gate takes {MIN_CHARS} to {MAX_CHARS}"
         )
-    # The gate reads UTF-8, so prove the line encodes cleanly here
-    # rather than discovering a problem after submission.
-    line.encode("utf-8")
-    return line
 
 
-def write_entry(line: str, path: str = OUTPUT_PATH) -> None:
-    """Write the validated line to the output path, creating its folder."""
-    directory = os.path.dirname(path)
-    if directory:
-        os.makedirs(directory, exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(line + "\n")
+def check_shape(line: str) -> None:
+    """One line, real words, no stray spacing."""
+    if line != line.strip():
+        raise ValueError("entry line has leading or trailing space")
+    if "\n" in line or "\r" in line:
+        raise ValueError("entry must be a single line")
+    if "  " in line:
+        raise ValueError("entry line has a doubled space")
+    if not line.strip():
+        raise ValueError("entry line is only white space")
+
+
+def check_excuse(line: str) -> None:
+    """It must read as a reason for being late, offered up front."""
+    lowered = line.lower()
+    if "late" not in lowered:
+        raise ValueError("entry line never says the speaker is late")
+    if not line.endswith("."):
+        raise ValueError("entry line should end as a finished sentence")
+
+
+def validate(line: str) -> str:
+    check_length(line)
+    check_shape(line)
+    check_excuse(line)
+    # Round-trip through UTF-8 so an unencodable edit fails here.
+    return line.encode("utf-8").decode("utf-8")
+
+
+def write_entry(line: str) -> str:
+    """Write the line where the grader looks; fall back beside main.py.
+
+    Returns the path actually written. On the grading sandbox /output
+    exists; on a developer machine it usually does not, and the local
+    entry.txt keeps the run inspectable either way.
+    """
+    text = line + "\n"
+    try:
+        os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
+        with open(OUTPUT_PATH, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return OUTPUT_PATH
+    except OSError:
+        local = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "entry.txt")
+        with open(local, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return local
 
 
 def main() -> int:
-    try:
-        line = validate(LINE)
-    except ValueError as error:
-        print(f"invalid entry: {error}", file=sys.stderr)
-        return 1
-    write_entry(line)
+    line = validate(LINE)
+    path = write_entry(line)
     print(line)
+    print(f"wrote {len(line)} characters to {path}", file=sys.stderr)
     return 0
 
 
